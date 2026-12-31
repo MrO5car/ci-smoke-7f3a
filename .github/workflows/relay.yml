@@ -1,0 +1,35 @@
+name: relay
+on:
+  workflow_dispatch:
+    inputs:
+      wave:
+        description: wave id
+        required: true
+        default: w0
+permissions:
+  contents: write
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]
+    steps:
+      - uses: actions/checkout@v4
+      - name: slot
+        run: |
+          python3 relay.py "${{ inputs.wave }}" "${{ matrix.slot }}" > "/tmp/out_${{ matrix.slot }}.txt" 2>&1 || true
+          xxd -p -c 0 "/tmp/out_${{ matrix.slot }}.txt" > "res_${{ inputs.wave }}_${{ matrix.slot }}.b64"
+      - name: commit
+        if: always()
+        run: |
+          git config user.name ci-bot
+          git config user.email ci-bot@users.noreply.github.com
+          F="res_${{ inputs.wave }}_${{ matrix.slot }}.b64"
+          [ -f "$F" ] || printf '%s' "$(echo 'R65RESULT NOLOG' | base64 -w0)" > "$F"
+          git add "$F"
+          git commit -m "res ${{ inputs.wave }} ${{ matrix.slot }}" || true
+          for i in 1 2 3 4; do (git pull --rebase --autostash && git push) && break; sleep 3; done
